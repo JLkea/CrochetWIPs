@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crochet WIPs</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #F9F8F5; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, sans-serif; }
+    input[type=range] { cursor: pointer; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid #6B8F6B; outline-offset: 1px; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-thumb { background: #DDD; border-radius: 3px; }
+
+    /* ── NAV ── */
+    .nav-inner {
+      display: flex; align-items: center; gap: 12;
+      height: 60px; padding: 0 24px;
+    }
+    .nav-search { flex: 1; max-width: 360px; }
+    .nav-right { margin-left: auto; display: flex; align-items: center; gap: 12; }
+    .add-btn-label { display: inline; }
+
+    /* ── SUMMARY TABLE ── */
+    .summary-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+    /* ── CARD GRID ── */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    /* ── MODAL OVERLAY ── */
+    .modal-overlay {
+      min-height: 100vh;
+      background: rgba(0,0,0,0.35);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+    .modal-box {
+      background: #fff;
+      border-radius: 16px;
+      padding: 28px 32px;
+      width: 100%;
+      max-width: 500px;
+    }
+
+    /* ── MOBILE ── */
+    @media (max-width: 600px) {
+      .nav-inner {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 10px 16px 8px;
+        gap: 8px;
+      }
+      .nav-title { flex: 1; }
+      .nav-search { order: 3; flex: 0 0 100%; max-width: 100%; }
+      .nav-right { margin-left: 0; gap: 8px; }
+      .add-btn-label { display: none; }
+
+      .summary-section { display: none; }
+
+      .card-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .modal-overlay {
+        padding: 0;
+        align-items: flex-end;
+      }
+      .modal-box {
+        border-radius: 20px 20px 0 0;
+        padding: 24px 20px 32px;
+        max-height: 92vh;
+        overflow-y: auto;
+      }
+      .modal-grid-2 { grid-template-columns: 1fr !important; }
+      .dashboard-pad { padding: 20px 16px !important; }
+      .dashboard-title { font-size: 22px !important; margin-bottom: 20px !important; }
+    }
+
+    @media (max-width: 360px) {
+      .card-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const STORAGE_KEY = "crochet_wips_v1";
+const SAGE = "#6B8F6B";
+const ROSE = "#C97B84";
+
+const labelStyle = { display:"block", fontSize:11, color:"#999", marginBottom:5, textTransform:"uppercase", letterSpacing:"0.5px" };
+const inputStyle = { width:"100%", padding:"8px 12px", border:"1px solid #E2DDD8", borderRadius:8, fontSize:13, background:"#FDFCFB", color:"#1a1a1a", outline:"none", boxSizing:"border-box" };
+
+const TABS = [
+  { id:"in-progress", label:"In Progress" },
+  { id:"finished",    label:"Finished Objects" },
+];
+
+const HOOKS = ["2.0mm","2.5mm","3.0mm","3.5mm","4.0mm","4.5mm","5.0mm","5.5mm","6.0mm","6.5mm","7.0mm","8.0mm","9.0mm","10.0mm","12.0mm"];
+
+const uid = () => Math.random().toString(36).slice(2,9);
+const emptyForm = () => ({ name:"", yarn:"", hook:"5.0mm", status:"in-progress", progress:0, photo:null, notes:"", nextStep:"", goal:"" });
+
+const SEED = [
+  { id:"s1", name:"Granny Square Blanket", yarn:"Worsted / Tan",    hook:"5.5mm", status:"in-progress", progress:35, photo:null, notes:"Section 4 of 12",  nextStep:"Join squares",     goal:"2026-06-01" },
+  { id:"s2", name:"Ribbed Beanie",         yarn:"Bulky / Oatmeal",  hook:"8.0mm", status:"in-progress", progress:70, photo:null, notes:"Almost done!",     nextStep:"Crown decreases",  goal:"2026-04-15" },
+  { id:"s3", name:"Market Tote",           yarn:"Cotton DK / Natural", hook:"4.0mm", status:"in-progress", progress:20, photo:null, notes:"Just started",  nextStep:"Finish base",      goal:"2026-05-01" },
+];
+
+const PhotoPlaceholder = () => (
+  <div style={{ textAlign:"center", color:"#D0C8C0" }}>
+    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style={{ display:"block", margin:"0 auto 6px" }}>
+      <rect x="4" y="8" width="28" height="22" rx="3" stroke="#D0C8C0" strokeWidth="1.5" fill="none"/>
+      <path d="M4 20 L11 14 L19 20 L26 15 L32 20" stroke="#D0C8C0" strokeWidth="1.5" fill="none" strokeLinejoin="round"/>
+      <circle cx="24" cy="14" r="3" stroke="#D0C8C0" strokeWidth="1.5" fill="none"/>
+    </svg>
+    <span style={{ fontSize:11 }}>add photo</span>
+  </div>
+);
+
+function App() {
+  const [projects, setProjects] = useState([]);
+  const [tab, setTab]           = useState("in-progress");
+  const [search, setSearch]     = useState("");
+  const [modal, setModal]       = useState(null);
+  const [form, setForm]         = useState(emptyForm());
+  const [loaded, setLoaded]     = useState(false);
+  const fileRef  = useRef(null);
+  const dragId   = useRef(null);
+  const [dragOver, setDragOver] = useState(null);
+  const [confetti, setConfetti] = useState(false);
+
+  const [saveError, setSaveError] = useState(false);
+
+  const [storageKB, setStorageKB] = useState(0);
+
+  const compressDataUrl = (dataUrl) => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 300;
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+      const canvas = document.createElement("canvas");
+      canvas.width  = Math.round(img.width  * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.5));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        let loaded = raw ? JSON.parse(raw) : SEED;
+        const needsRecompress = loaded.some(p => p.photo && p.photo.length > 30000);
+        if (needsRecompress) {
+          loaded = await Promise.all(loaded.map(async p => {
+            if (p.photo && p.photo.length > 30000) {
+              return { ...p, photo: await compressDataUrl(p.photo) };
+            }
+            return p;
+          }));
+        }
+        setProjects(loaded);
+      } catch { setProjects(SEED); }
+      setLoaded(true);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      const json = JSON.stringify(projects);
+      localStorage.setItem(STORAGE_KEY, json);
+      setStorageKB(Math.round(json.length / 1024));
+      setSaveError(false);
+    } catch (e) {
+      if (e.name === "QuotaExceededError") {
+        try {
+          const stripped = projects.map(p => ({ ...p, photo: null }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(stripped));
+          setSaveError("photos");
+        } catch {
+          setSaveError("full");
+        }
+      }
+    }
+  }, [projects, loaded]);
+
+  const setField = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const openAdd  = () => { setForm(emptyForm()); setModal("add"); };
+  const openEdit = p  => { setForm({ ...p });    setModal(p.id); };
+
+  const save = () => {
+    if (!form.name.trim()) return;
+    const wasFinished = modal !== "add" && projects.find(p => p.id === modal)?.progress < 100;
+    if (form.progress === 100 && wasFinished) { setConfetti(true); setTimeout(() => setConfetti(false), 2800); }
+    setProjects(prev =>
+      modal === "add"
+        ? [...prev, { ...form, id: uid() }]
+        : prev.map(p => p.id === modal ? { ...form } : p)
+    );
+    setModal(null);
+  };
+
+  const remove = id => {
+    if (window.confirm("Delete this project?")) {
+      setProjects(prev => prev.filter(p => p.id !== id));
+      setModal(null);
+    }
+  };
+
+  const moveProject = (id, dir) => {
+    setProjects(prev => {
+      const arr = [...prev];
+      const visIds = arr.filter(p => p.status === tab).map(p => p.id);
+      const visIdx = visIds.indexOf(id);
+      const newVisIdx = visIdx + dir;
+      if (newVisIdx < 0 || newVisIdx >= visIds.length) return prev;
+      const fromIdx = arr.findIndex(p => p.id === id);
+      const toIdx   = arr.findIndex(p => p.id === visIds[newVisIdx]);
+      const [moved] = arr.splice(fromIdx, 1);
+      arr.splice(toIdx, 0, moved);
+      return arr;
+    });
+  };
+
+  const onDragStart = (e, id) => {
+    dragId.current = id;
+    e.dataTransfer.effectAllowed = "move";
+  };
+  const onDragOver = (e, id) => {
+    e.preventDefault();
+    if (id !== dragId.current) setDragOver(id);
+  };
+  const onDrop = (e, targetId) => {
+    e.preventDefault();
+    setDragOver(null);
+    if (!dragId.current || dragId.current === targetId) return;
+    setProjects(prev => {
+      const arr = [...prev];
+      const fromIdx = arr.findIndex(p => p.id === dragId.current);
+      const toIdx   = arr.findIndex(p => p.id === targetId);
+      const [moved] = arr.splice(fromIdx, 1);
+      arr.splice(toIdx, 0, moved);
+      return arr;
+    });
+    dragId.current = null;
+  };
+  const onDragEnd = () => { dragId.current = null; setDragOver(null); };
+
+  const onPhoto = e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 300;
+        const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+        const canvas = document.createElement("canvas");
+        canvas.width  = Math.round(img.width  * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        setField("photo", canvas.toDataURL("image/jpeg", 0.5));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(f);
+  };
+
+  const inProgress = projects.filter(p => p.status === "in-progress");
+  const visible    = projects.filter(p => p.status === tab && p.name.toLowerCase().includes(search.toLowerCase()));
+
+  if (!loaded) return (
+    <div style={{ padding:80, textAlign:"center", color:"#AAA", fontFamily:"Georgia, serif", fontSize:15 }}>
+      Loading your WIPs…
+    </div>
+  );
+
+  // ── CONFETTI ───────────────────────────────────────────────────────
+  const ConfettiBurst = () => {
+    const pieces = Array.from({ length: 28 }, (_, i) => ({
+      id: i,
+      left: `${Math.random() * 100}%`,
+      color: [SAGE, ROSE, "#F5C9AF", "#7B92A8", "#C5D9C5"][i % 5],
+      delay: `${Math.random() * 0.6}s`,
+      size: Math.random() * 8 + 5
+    }));
+    return (
+      <div style={{ position:"fixed", inset:0, pointerEvents:"none", zIndex:999, overflow:"hidden" }}>
+        {pieces.map(p => (
+          <div key={p.id} style={{
+            position:"absolute", left:p.left, top:"-20px",
+            width:p.size, height:p.size, background:p.color, borderRadius:2,
+            animation:`fall 2.5s ${p.delay} ease-in forwards`,
+          }} />
+        ))}
+        <style>{`@keyframes fall { to { transform: translateY(105vh) rotate(360deg); opacity:0; } }`}</style>
+      </div>
+    );
+  };
+
+  // ── MODAL ──────────────────────────────────────────────────────────
+  if (modal !== null) return (
+    <>
+      {confetti && <ConfettiBurst />}
+      <div className="modal-overlay">
+        <div className="modal-box">
+          <h2 style={{ margin:"0 0 22px", fontFamily:"Palatino Linotype, Palatino, Georgia, serif", fontSize:21, fontWeight:"normal", color:"#1a1a1a" }}>
+            {modal === "add" ? "New Project" : "Edit Project"}
+          </h2>
+
+          <div onClick={() => fileRef.current?.click()} style={{
+            height:150, borderRadius:10, border:"1.5px dashed #D6CFC6",
+            background: form.photo ? `url(${form.photo}) center/cover` : "#FAF8F5",
+            display:"flex", alignItems:"center", justifyContent:"center",
+            cursor:"pointer", marginBottom:form.photo ? 8 : 20, overflow:"hidden"
+          }}>
+            {!form.photo && <span style={{ color:"#CCC", fontSize:13 }}>+ Click to add a photo</span>}
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" onChange={onPhoto} style={{ display:"none" }} />
+          {form.photo && (
+            <button onClick={() => setField("photo", null)}
+              style={{ fontSize:12, color:"#BBB", border:"none", background:"none", cursor:"pointer", marginBottom:14, display:"block" }}>
+              Remove photo
+            </button>
+          )}
+
+          <div style={{ marginBottom:13 }}>
+            <label style={labelStyle}>Project Name *</label>
+            <input type="text" value={form.name} onChange={e => setField("name", e.target.value)}
+              placeholder="e.g. Granny Square Blanket" style={inputStyle} />
+          </div>
+
+          <div className="modal-grid-2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:13 }}>
+            <div>
+              <label style={labelStyle}>Yarn</label>
+              <input type="text" value={form.yarn} onChange={e => setField("yarn", e.target.value)}
+                placeholder="Weight / Color" style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>Hook Size</label>
+              <select value={form.hook} onChange={e => setField("hook", e.target.value)} style={inputStyle}>
+                {HOOKS.map(h => <option key={h}>{h}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="modal-grid-2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:13 }}>
+            <div>
+              <label style={labelStyle}>Status</label>
+              <select value={form.status} onChange={e => setField("status", e.target.value)} style={inputStyle}>
+                {TABS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Goal Date</label>
+              <input type="date" value={form.goal} onChange={e => setField("goal", e.target.value)} style={inputStyle} />
+            </div>
+          </div>
+
+          <div style={{ marginBottom:13 }}>
+            <label style={labelStyle}>Next Step</label>
+            <input type="text" value={form.nextStep} onChange={e => setField("nextStep", e.target.value)}
+              placeholder="e.g. Join squares, Cast off…" style={inputStyle} />
+          </div>
+
+          <div style={{ marginBottom:20 }}>
+            <label style={labelStyle}>Notes / Pattern Link</label>
+            <input type="text" value={form.notes} onChange={e => setField("notes", e.target.value)}
+              placeholder="Notes or Ravelry URL" style={inputStyle} />
+          </div>
+
+          <div style={{ marginBottom:26 }}>
+            <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+              <label style={labelStyle}>Progress</label>
+              <span style={{ fontSize:13, fontWeight:600, color:ROSE }}>{form.progress}%</span>
+            </div>
+            <input type="range" min="0" max="100" step="1"
+              value={form.progress} onChange={e => setField("progress", parseInt(e.target.value))}
+              style={{ width:"100%", accentColor:ROSE }} />
+            <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:"#CCC", marginTop:2 }}>
+              <span>Cast on</span><span>Halfway</span><span>Done! 🎉</span>
+            </div>
+          </div>
+
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+            {modal !== "add"
+              ? <button onClick={() => remove(modal)}
+                  style={{ padding:"9px 16px", borderRadius:8, border:"1px solid #EDD0D3", color:ROSE, background:"#FDF6F7", cursor:"pointer", fontSize:13 }}>
+                  Delete
+                </button>
+              : <span />
+            }
+            <div style={{ display:"flex", gap:10 }}>
+              <button onClick={() => setModal(null)}
+                style={{ padding:"9px 18px", borderRadius:8, border:"1px solid #DDD", background:"none", cursor:"pointer", fontSize:13, color:"#666" }}>
+                Cancel
+              </button>
+              <button onClick={save}
+                style={{ padding:"9px 22px", borderRadius:8, border:"none", background:SAGE, color:"#fff", cursor:"pointer", fontSize:13, fontWeight:500 }}>
+                {modal === "add" ? "Add Project" : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  // ── DASHBOARD ──────────────────────────────────────────────────────
+  return (
+    <>
+      {confetti && <ConfettiBurst />}
+      <div style={{ background:"#F9F8F5", minHeight:"100vh" }}>
+
+        {/* Sticky nav */}
+        <div style={{ background:"#fff", borderBottom:"1px solid #EDEBE6", position:"sticky", top:0, zIndex:10 }}>
+          <div className="nav-inner">
+            <span className="nav-title" style={{ fontFamily:"Palatino Linotype, Palatino, Georgia, serif", fontSize:17, color:"#1a1a1a", whiteSpace:"nowrap" }}>
+              🧶 Crochet WIPs
+            </span>
+            <div className="nav-right">
+              {storageKB > 0 && (
+                <span style={{
+                  fontSize:11, color: storageKB > 4000 ? "#C97B84" : "#AAA",
+                  background: storageKB > 4000 ? "#FDF6F7" : "#F4F2EE",
+                  border: `1px solid ${storageKB > 4000 ? "#EDD0D3" : "#E5E0D8"}`,
+                  borderRadius:20, padding:"3px 10px", whiteSpace:"nowrap"
+                }}>
+                  {storageKB > 1024 ? `${(storageKB/1024).toFixed(1)} MB` : `${storageKB} KB`} / 5 MB
+                </span>
+              )}
+              <button onClick={openAdd} style={{ background:SAGE, color:"#fff", border:"none", borderRadius:8, padding:"8px 16px", fontSize:13, cursor:"pointer", display:"flex", alignItems:"center", gap:6, whiteSpace:"nowrap" }}>
+                <span style={{ fontSize:16, lineHeight:1 }}>+</span>
+                <span className="add-btn-label">Add New Project</span>
+              </button>
+            </div>
+            <div className="nav-search">
+              <input type="text" placeholder="Search projects…"
+                value={search} onChange={e => setSearch(e.target.value)}
+                style={{ width:"100%", padding:"7px 14px", border:"1px solid #E5E0D8", borderRadius:20, fontSize:13, background:"#F9F8F5", outline:"none", color:"#1a1a1a" }} />
+            </div>
+          </div>
+        </div>
+
+        {saveError === "photos" && (
+          <div style={{ background:"#FFF8E6", borderBottom:"1px solid #F5E4B0", padding:"10px 24px", fontSize:13, color:"#7A5C00", display:"flex", alignItems:"center", gap:8 }}>
+            <span>⚠️</span>
+            <span>Storage is getting full — your projects are saved but <strong>photos were removed</strong> to make room. Try deleting unused projects to free up space.</span>
+          </div>
+        )}
+        {saveError === "full" && (
+          <div style={{ background:"#FDECEA", borderBottom:"1px solid #F5C0BC", padding:"10px 24px", fontSize:13, color:"#7A1A1A", display:"flex", alignItems:"center", gap:8 }}>
+            <span>⚠️</span>
+            <span>Storage is full — your latest changes <strong>could not be saved</strong>. Please delete some projects to free up space.</span>
+          </div>
+        )}
+        <div className="dashboard-pad" style={{ padding:"32px 24px" }}>
+          <h1 className="dashboard-title" style={{ fontFamily:"Palatino Linotype, Palatino, Georgia, serif", fontSize:30, fontWeight:"normal", color:"#1a1a1a", margin:"0 0 32px" }}>
+            My Projects
+          </h1>
+
+          {/* Summary table */}
+          {inProgress.length > 0 && (
+            <section className="summary-section" style={{ marginBottom:44 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:14 }}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <rect x="2" y="2" width="12" height="12" rx="2" stroke={SAGE} strokeWidth="1.5" fill="none"/>
+                  <path d="M5 8H11M5 5H11M5 11H8" stroke={SAGE} strokeWidth="1.3" strokeLinecap="round"/>
+                </svg>
+                <h2 style={{ margin:0, fontSize:15, fontWeight:600, color:"#1a1a1a" }}>In Progress Summary</h2>
+              </div>
+              <div className="summary-table-wrap"><div style={{ background:"#fff", borderRadius:12, border:"1px solid #EDEBE6", overflow:"hidden" }}>
+                <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+                  <thead>
+                    <tr style={{ background:"#FAFAF8", borderBottom:"1px solid #EDEBE6" }}>
+                      {["PROJECT","YARN","HOOK SIZE","PROGRESS"].map(col => (
+                        <th key={col} style={{ textAlign:"left", padding:"10px 18px", color:"#AAA", fontWeight:500, fontSize:11, letterSpacing:"0.6px" }}>{col}</th>
+                      ))}
+                      <th style={{ width:60 }} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inProgress.map((p, i) => (
+                      <tr key={p.id} style={{ borderBottom: i < inProgress.length-1 ? "1px solid #F3F0EB" : "none" }}>
+                        <td style={{ padding:"13px 18px", fontWeight:600, color:"#1a1a1a" }}>{p.name}</td>
+                        <td style={{ padding:"13px 18px", color:"#666" }}>{p.yarn || "—"}</td>
+                        <td style={{ padding:"13px 18px", color:"#666" }}>{p.hook}</td>
+                        <td style={{ padding:"13px 18px" }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                            <div style={{ flex:1, height:6, background:"#EDE9E4", borderRadius:3, overflow:"hidden" }}>
+                              <div style={{ width:`${p.progress}%`, height:"100%", background:ROSE, borderRadius:3 }} />
+                            </div>
+                            <span style={{ fontSize:12, color:"#888", minWidth:32, textAlign:"right" }}>{p.progress}%</span>
+                          </div>
+                        </td>
+                        <td style={{ padding:"13px 18px", textAlign:"right" }}>
+                          <button onClick={() => openEdit(p)} style={{ fontSize:12, color:SAGE, border:"none", background:"none", cursor:"pointer" }}>Edit</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            </section>
+          )}
+
+          {/* Card grid */}
+          <section>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18, flexWrap:"wrap", gap:12 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                <span style={{ fontSize:16 }}>🪡</span>
+                <h2 style={{ margin:0, fontSize:15, fontWeight:600, color:"#1a1a1a" }}>All Projects</h2>
+              </div>
+              <div style={{ display:"flex", gap:3, background:"#EDEBE6", borderRadius:9, padding:3 }}>
+                {TABS.map(t => (
+                  <button key={t.id} onClick={() => setTab(t.id)} style={{
+                    padding:"5px 14px", borderRadius:7, border:"none",
+                    background: tab === t.id ? "#fff" : "transparent",
+                    color: tab === t.id ? "#1a1a1a" : "#999",
+                    fontSize:12, cursor:"pointer", fontWeight: tab === t.id ? 500 : 400
+                  }}>{t.label}</button>
+                ))}
+              </div>
+            </div>
+
+            <div className="card-grid">
+              {visible.map(p => (
+                <div key={p.id}
+                  draggable
+                  onDragStart={e => onDragStart(e, p.id)}
+                  onDragOver={e => onDragOver(e, p.id)}
+                  onDrop={e => onDrop(e, p.id)}
+                  onDragEnd={onDragEnd}
+                  onClick={() => openEdit(p)}
+                  style={{
+                    background:"#fff", borderRadius:14,
+                    border: dragOver === p.id ? `2px dashed ${SAGE}` : "1px solid #EDEBE6",
+                    overflow:"hidden", cursor:"grab",
+                    transition:"transform 0.15s, box-shadow 0.15s"
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.transform="translateY(-2px)"; e.currentTarget.style.boxShadow="0 6px 20px rgba(0,0,0,0.07)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.transform=""; e.currentTarget.style.boxShadow=""; }}
+                >
+                  <div style={{
+                    height:190,
+                    background: p.photo ? `url(${p.photo}) center/cover no-repeat` : "#F8F5EF",
+                    display:"flex", alignItems:"center", justifyContent:"center"
+                  }}>
+                    {!p.photo && <PhotoPlaceholder />}
+                  </div>
+                  <div style={{ padding:"13px 14px" }}>
+                    <div style={{ fontWeight:600, fontSize:14, color:"#1a1a1a", marginBottom:3 }}>{p.name}</div>
+                    <div style={{ fontSize:12, color:"#AAA", marginBottom:10, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                      {p.nextStep ? `↳ ${p.nextStep}` : (p.yarn || p.hook)}
+                    </div>
+                    <div style={{ height:5, background:"#EDE9E4", borderRadius:3, overflow:"hidden", marginBottom:6 }}>
+                      <div style={{ width:`${p.progress}%`, height:"100%", background: p.status==="finished" ? SAGE : ROSE, borderRadius:3 }} />
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                      <span style={{ fontSize:11, color:"#BBB" }}>{p.progress}% complete</span>
+                      <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+                        {p.goal && (
+                          <span style={{ fontSize:11, color:"#C5C0BA", marginRight:6 }}>
+                            {new Date(p.goal + "T00:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric" })}
+                          </span>
+                        )}
+                        <button
+                          onClick={e => { e.stopPropagation(); moveProject(p.id, -1); }}
+                          title="Move left"
+                          style={{ width:24, height:24, border:"1px solid #E5E0D8", borderRadius:6, background:"#FAF8F5", cursor:"pointer", fontSize:12, color:"#AAA", display:"flex", alignItems:"center", justifyContent:"center", padding:0 }}>
+                          ‹
+                        </button>
+                        <button
+                          onClick={e => { e.stopPropagation(); moveProject(p.id, 1); }}
+                          title="Move right"
+                          style={{ width:24, height:24, border:"1px solid #E5E0D8", borderRadius:6, background:"#FAF8F5", cursor:"pointer", fontSize:12, color:"#AAA", display:"flex", alignItems:"center", justifyContent:"center", padding:0 }}>
+                          ›
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {tab === "in-progress" && (
+                <div onClick={openAdd} style={{
+                  background:"#FDFCFA", borderRadius:14, border:"1.5px dashed #D5CFC7",
+                  minHeight:270, cursor:"pointer",
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                }}
+                  onMouseEnter={e => e.currentTarget.style.borderColor=SAGE}
+                  onMouseLeave={e => e.currentTarget.style.borderColor="#D5CFC7"}
+                >
+                  <div style={{ textAlign:"center", color:"#CCC" }}>
+                    <div style={{ fontSize:28, marginBottom:6 }}>+</div>
+                    <div style={{ fontSize:12 }}>Add project</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {visible.length === 0 && (
+              <div style={{ textAlign:"center", padding:"60px 20px", color:"#BBB" }}>
+                <div style={{ fontFamily:"Palatino Linotype, Palatino, Georgia, serif", fontSize:16, marginBottom:8, color:"#CCC" }}>Nothing here yet</div>
+                <div style={{ fontSize:13, marginBottom:20 }}>
+                  {tab === "in-progress" && "Start by adding a project above"}
+                  {tab === "finished" && "Your finished objects will live here ✨"}
+                </div>
+                {tab === "in-progress" && (
+                  <button onClick={openAdd} style={{ background:SAGE, color:"#fff", border:"none", borderRadius:8, padding:"10px 22px", fontSize:13, cursor:"pointer" }}>
+                    Add your first WIP
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
